@@ -138,7 +138,7 @@ function beginCharge(event){
   chargeStart=performance.now();
   chargeValue=0;
   holdButton.classList.add("charging");
-  holdButton.setPointerCapture?.(event.pointerId);
+  if(Number.isInteger(event?.pointerId))holdButton.setPointerCapture?.(event.pointerId);
   chargeFrame=requestAnimationFrame(updateCharge);
 }
 function cancelCharge(){
@@ -243,11 +243,6 @@ async function initializeWorld(){
     return {camera:lerpArray(a.camera,b.camera),look:lerpArray(a.look,b.look),object:lerpArray(a.object,b.object),scale:a.scale+(b.scale-a.scale)*t};
   }
 
-  function panel(studio,w,h,color,position,rotation){
-    const mesh=new (scene?.constructor?.Mesh||Object)();
-    return mesh;
-  }
-
   try{
     const THREE=await import("three");
     renderer=new THREE.WebGLRenderer({
@@ -310,10 +305,14 @@ async function initializeWorld(){
       geometry.computeVertexNormals();
       return new THREE.Mesh(geometry,[satin,polished]);
     }
+    const blueprintGhostMaterial=new THREE.MeshBasicMaterial({
+      color:0x7bdfff,transparent:true,opacity:.075,depthWrite:false,side:THREE.DoubleSide
+    });
     function registerPart(mesh,order,lift){
       mesh.userData.basePosition=mesh.position.clone();
       mesh.userData.lift=new THREE.Vector3(...lift);
       mesh.userData.order=order;
+      mesh.userData.originalMaterial=mesh.material;
       root.add(mesh);parts.push(mesh);physicalMeshes.push(mesh);
       mesh.castShadow=true;mesh.receiveShadow=true;
       const edges=new THREE.LineSegments(
@@ -417,7 +416,11 @@ async function initializeWorld(){
     addEventListener("orientationchange",()=>setTimeout(resize,180),{passive:true});
 
     function setBlueprint(active){
-      blueprintLines.forEach(({mesh,edges})=>{mesh.visible=!active;edges.visible=active;});
+      blueprintLines.forEach(({mesh,edges})=>{
+        mesh.visible=true;
+        mesh.material=active?blueprintGhostMaterial:mesh.userData.originalMaterial;
+        edges.visible=active;
+      });
     }
     function setExploded(active){explodeTarget=active?1:0;}
     function setPowered(active){manualPower=active?1:0;}
@@ -427,7 +430,7 @@ async function initializeWorld(){
     }
     sceneApi={setBlueprint,setExploded,setPowered,setPaused};
     setBlueprint(blueprintActive);
-    setExploded(false);
+    setExploded(manualExplode===true);
 
     // Native scroll stays in charge. The camera simply follows a bounded cue list.
     function updateScroll(){
